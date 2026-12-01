@@ -8,10 +8,10 @@ collection of my advent of code solutions and trys
 > the `aoc` crate will automatically determine the next day and download
 
 ```shell
-cargo run aoc
+cargo run -p aoc
 # aoc: found day 2, creating new day 3
 # aoc: reading cookie from .cookie
-# aoc: downloading puzzle input from "https://adventofcode.com/2024/day/3/input" into "./2024/input/day3.txt"
+# aoc: downloading puzzle input from "https://adventofcode.com/2026/day/3/input" into "./2026/input/day3.txt"
 ```
 
 ## Testing

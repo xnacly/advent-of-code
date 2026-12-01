@@ -43,7 +43,7 @@ mod day$DAYHERE$ {
 /// CLI for AoC day generation
 #[derive(Parser)]
 struct Config {
-    #[arg(short, long, default_value = "2025")]
+    #[arg(short, long, default_value = "2026")]
     year: String,
     #[arg(short, long, default_value = ".cookie")]
     cookie_file: String,
