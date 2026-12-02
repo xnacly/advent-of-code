@@ -5,6 +5,14 @@ pub mod grid;
 /// (x,y) abstraction to interact with crate::grid
 pub mod point;
 
+pub fn bytes(filename: &str) -> Vec<u8> {
+    fs::read_to_string(filename)
+        .unwrap_or_default()
+        .trim()
+        .bytes()
+        .collect()
+}
+
 pub fn lines_file(filename: &str) -> Vec<String> {
     fs::read_to_string(filename)
         .unwrap_or_default()
