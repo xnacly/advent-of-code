@@ -15,22 +15,23 @@ impl Grid {
     }
 
     pub fn from_vec(v: &[String]) -> Self {
-        let height = v.len() as i32;
         let vec: Vec<Vec<u8>> = v
-            .into_iter()
+            .iter()
             .filter(|x| !x.is_empty())
-            .map(|x| x.chars().map(|x| x as u8).collect())
+            .map(|x| x.bytes().collect())
             .collect();
-        let width = vec.get(0).unwrap_or(&vec![]).len() as i32;
+        let height = vec.len() as i32;
+        let width = vec.first().map_or(0, |r| r.len()) as i32;
         Grid { vec, height, width }
     }
 
     pub fn columns(&self) -> Vec<Vec<u8>> {
         let mut cols = vec![Vec::with_capacity(self.height as usize); self.width as usize];
 
-        for y in 0..self.height as usize {
-            for x in 0..self.width as usize {
-                cols[x].push(self.vec[y][x]);
+        // jagged rows: missing cells read as 0, same as transpose
+        for row in &self.vec {
+            for (x, col) in cols.iter_mut().enumerate() {
+                col.push(row.get(x).copied().unwrap_or(0));
             }
         }
 
@@ -59,15 +60,15 @@ impl Grid {
         let old_width = self.vec.iter().map(|r| r.len()).max().unwrap_or(0);
         let mut new_vec = vec![vec![0u8; old_height]; old_width];
 
-        for i in 0..old_height {
-            let row = &self.vec[i];
-            for j in 0..old_width {
-                new_vec[j][i] = *row.get(j).unwrap_or(&0);
+        for (i, row) in self.vec.iter().enumerate() {
+            for (j, new_row) in new_vec.iter_mut().enumerate() {
+                new_row[i] = row.get(j).copied().unwrap_or(0);
             }
         }
 
         self.vec = new_vec;
-        std::mem::swap(&mut self.width, &mut self.height);
+        self.width = old_height as i32;
+        self.height = old_width as i32;
     }
 }
 
