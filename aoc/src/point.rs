@@ -28,6 +28,13 @@ impl Point {
     }
 }
 
+impl From<(isize, isize)> for Point {
+    fn from((x, y): (isize, isize)) -> Self {
+        let (x, y) = (x as i32, y as i32);
+        Self { x, y }
+    }
+}
+
 impl Add for Point {
     type Output = Self;
 

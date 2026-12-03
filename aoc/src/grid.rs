@@ -38,6 +38,10 @@ impl Grid {
         cols
     }
 
+    pub fn entries(&self) -> impl Iterator<Item = Point> + '_ {
+        (0..self.height).flat_map(|y| (0..self.width).map(move |x| Point { x, y }))
+    }
+
     pub fn rows(&self) -> &[Vec<u8>] {
         &self.vec
     }
@@ -47,12 +51,10 @@ impl Grid {
     }
 
     pub fn get_point(&self, p: Point) -> Option<u8> {
-        if p.x < 0 || p.y < 0 {
-            return None;
-        }
+        let x = usize::try_from(p.x).ok()?;
+        let y = usize::try_from(p.y).ok()?;
 
-        let (xu, yu) = (p.x as usize, p.y as usize);
-        self.vec.get(yu).and_then(|row| row.get(xu)).copied()
+        self.vec.get(y)?.get(x).copied()
     }
 
     pub fn transpose(&mut self) {
