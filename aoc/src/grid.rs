@@ -38,8 +38,8 @@ impl Grid {
         cols
     }
 
-    pub fn rows(&self) -> Vec<Vec<u8>> {
-        self.vec.clone()
+    pub fn rows(&self) -> &[Vec<u8>] {
+        &self.vec
     }
 
     pub fn get(&self, x: usize, y: usize) -> Option<u8> {
