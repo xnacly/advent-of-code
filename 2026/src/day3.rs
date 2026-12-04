@@ -1,23 +1,19 @@
-use aoc::{grid::Grid, point::Point};
+use aoc::grid::Grid;
 
 /// count the number of times that four trees occur exactly at the four corners of a grid-aligned square
 fn part1(lines: Vec<String>) -> Result<usize, Box<dyn std::error::Error>> {
-    let grid = Grid::from_vec(&lines);
+    let g = Grid::parse(lines).trim().map(|_, &b| b == b'#');
+    let (width, _) = g.dimensions();
 
     let mut count = 0;
-    for y in 0..(grid.height as usize) {
-        for x in 0..(grid.width as usize) {
-            let Some(b'#') = grid.get(y, x) else { continue };
-            // +1 to skip over j
-            for k in x + 1..(grid.width as usize) {
-                let Some(b'#') = grid.get(y, k) else { continue };
+    for tl in g.find_all(&true) {
+        for d in 1..width {
+            let tr = tl.offset(d, 0);
+            let bl = tl.offset(0, d);
+            let br = tl.offset(d, d);
 
-                let dist = k - x;
-                if let Some(b'#') = grid.get(y + dist, x)
-                    && let Some(b'#') = grid.get(y, x + dist)
-                {
-                    count += 1;
-                }
+            if let Some([true, true, true]) = g.get_all([tr, bl, br]) {
+                count += 1;
             }
         }
     }
@@ -26,7 +22,15 @@ fn part1(lines: Vec<String>) -> Result<usize, Box<dyn std::error::Error>> {
 }
 
 fn part2(lines: Vec<String>) -> Result<usize, Box<dyn std::error::Error>> {
-    Ok(0)
+    let g = Grid::parse(lines).trim().map(|_, &b| b == b'#');
+    let (width, _) = g.dimensions();
+
+    let mut count = 0;
+    for tl in g.find_all(&true) {
+        // TODO: compute square but rotate its edges?
+    }
+
+    Ok(count)
 }
 
 #[cfg(test)]
@@ -97,17 +101,108 @@ mod day3 {
         });
     }
 
-    // #[test]
-    // fn test_part1_real() {
-    //     dbg!(part1(aoc::lines_file("./input/day3.txt")).unwrap());
-    // }
+    #[test]
+    fn test_part1_real() {
+        dbg!(part1(aoc::lines_file("./input/day3.txt")).unwrap());
+    }
 
-    //     #[test]
-    //     fn test_part2() {
-    //      let expected = 0;
-    //      let input = "";
-    //      assert_eq!(part1(aoc::lines_str(input)).unwrap(), expected);
-    //     }
+    #[test]
+    fn test_part2() {
+        vec![
+            (
+                "
+#...#
+.....
+.....
+.....
+#...#
+",
+                1,
+            ),
+            (
+                "
+.#...
+....#
+.....
+#....
+...#.
+            ",
+                1,
+            ),
+            (
+                "
+..#..
+.....
+#...#
+.....
+..#..
+            ",
+                1,
+            ),
+            (
+                "
+....#..
+.......
+#......
+.......
+......#
+.......
+..#....
+            ",
+                1,
+            ),
+            (
+                "
+#..#..#
+.......
+.......
+#..#..#
+.......
+.......
+#..#..#
+            ",
+                6,
+            ),
+            (
+                "
+..#....
+....#..
+.#....#
+...#...
+#....#.
+..#....
+....#..
+            ",
+                6,
+            ),
+            (
+                "
+#.###
+.##.#
+##.##
+.#.#.
+.##.#
+            ",
+                5,
+            ),
+            (
+                "
+#######
+#######
+#######
+#######
+#######
+#######
+#######
+            ",
+                196,
+            ),
+        ]
+        .into_iter()
+        .for_each(|(input, expected)| {
+            assert_eq!(part2(aoc::lines_str(input)).unwrap(), expected);
+        });
+    }
 
     //     #[test]
     //     fn test_part2_real() {
