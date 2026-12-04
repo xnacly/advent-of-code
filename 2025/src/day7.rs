@@ -1,21 +1,19 @@
-use aoc::{
-    grid,
-    point::{self, Point},
-};
+use aoc::{grid::Grid, point::Point};
 
 fn part1(lines: Vec<String>) -> Result<usize, Box<dyn std::error::Error>> {
-    let mut grid = grid::Grid::from_vec(&lines);
+    let mut grid = Grid::parse(lines);
+    let (width, height) = grid.dimensions();
     let mut count = 0;
-    for i in 0..grid.height {
-        for j in 0..grid.width {
-            let p = Point::new(j, i);
+    for y in 0..height {
+        for x in 0..width {
+            let p = Point::new(x, y);
             let cur = grid[p];
-            if let Some(prev) = grid.get_point(p + point::UP) {
+            if let Some(&prev) = grid.get(p + Point::UP) {
                 match prev {
                     b'S' => grid[p] = b'|',
                     b'|' if b'^' == cur => {
-                        grid[p + point::LEFT] = b'|';
-                        grid[p + point::RIGHT] = b'|';
+                        grid[p + Point::LEFT] = b'|';
+                        grid[p + Point::RIGHT] = b'|';
                         count += 1;
                     }
                     b'|' => grid[p] = b'|',

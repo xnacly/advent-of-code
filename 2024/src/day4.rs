@@ -5,12 +5,8 @@ fn check(grid: &Grid) -> usize {
 }
 
 fn part1(lines: Vec<String>) -> usize {
-    let grid = Grid::from_vec(&lines);
-    dbg!(grid
-        .rows()
-        .into_iter()
-        .map(|x| String::from_utf8(x).unwrap())
-        .collect::<Vec<String>>());
+    let grid = Grid::parse(lines);
+    dbg!(&grid);
     check(&grid)
 }
 

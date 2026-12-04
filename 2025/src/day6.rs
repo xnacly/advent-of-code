@@ -1,4 +1,4 @@
-use aoc::grid;
+use aoc::grid::Grid;
 
 fn part1(lines: Vec<String>) -> Result<usize, Box<dyn std::error::Error>> {
     let mut columns: Vec<Vec<usize>> = vec![];
@@ -26,13 +26,13 @@ fn part1(lines: Vec<String>) -> Result<usize, Box<dyn std::error::Error>> {
 }
 
 fn part2(lines: Vec<String>) -> Option<usize> {
-    let mut grid = grid::Grid::from_vec(&lines);
-    grid.transpose();
+    // parse pads rows with spaces, which restores trailing spaces trimmed from the input
+    let grid = Grid::parse(lines).transpose();
 
     let mut op = None;
     let mut nums = vec![];
     let mut sum = 0;
-    for mut row in grid.rows() {
+    for row in grid.rows() {
         if row.iter().all(u8::is_ascii_whitespace) {
             match op {
                 Some(b'+') => sum += nums.iter().sum::<usize>(),
@@ -44,10 +44,10 @@ fn part2(lines: Vec<String>) -> Option<usize> {
             continue;
         }
 
-        let last = row.last().unwrap();
-        if matches!(last, b'+' | b'*') {
-            op = Some(*last);
-            row.pop();
+        let mut row = row;
+        if let Some((&last @ (b'+' | b'*'), rest)) = row.split_last() {
+            op = Some(last);
+            row = rest;
         }
 
         let mut num: usize = 0;

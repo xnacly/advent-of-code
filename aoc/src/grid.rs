@@ -1,136 +1,230 @@
+use std::fmt;
 use std::ops::{Index, IndexMut};
 
 use crate::point::Point;
 
 #[derive(Default, Clone, PartialEq)]
-pub struct Grid {
-    vec: Vec<Vec<u8>>,
-    pub width: i32,
-    pub height: i32,
+pub struct Grid<T = u8> {
+    cells: Vec<T>,
+    width: usize,
+    height: usize,
 }
 
-impl Grid {
-    pub fn parse(s: &str) -> Self {
-        Grid::from_vec(&s.lines().map(String::from).collect::<Vec<_>>())
+impl Grid<u8> {
+    pub fn parse<S: AsRef<str>>(lines: impl IntoIterator<Item = S>) -> Self {
+        Self::from_rows(lines.into_iter().map(|l| l.as_ref().as_bytes().to_vec()))
     }
 
-    pub fn from_vec(v: &[String]) -> Self {
-        let vec: Vec<Vec<u8>> = v
-            .iter()
-            .filter(|x| !x.is_empty())
-            .map(|x| x.bytes().collect())
+    pub fn trim(&self) -> Self {
+        Self::from_rows(self.rows().map(|r| r.trim_ascii().to_vec()))
+    }
+
+    pub fn strip_whitespace(&self) -> Self {
+        Self::from_rows(self.rows().map(|r| {
+            r.iter()
+                .copied()
+                .filter(|b| !b.is_ascii_whitespace())
+                .collect()
+        }))
+    }
+
+    fn from_rows(rows: impl Iterator<Item = Vec<u8>>) -> Self {
+        let rows: Vec<Vec<u8>> = rows.filter(|r| !r.is_empty()).collect();
+        let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+        let height = rows.len();
+        let cells = rows
+            .into_iter()
+            .flat_map(|mut r| {
+                r.resize(width, b' ');
+                r
+            })
             .collect();
-        let height = vec.len() as i32;
-        let width = vec.first().map_or(0, |r| r.len()) as i32;
-        Grid { vec, height, width }
-    }
-
-    pub fn columns(&self) -> Vec<Vec<u8>> {
-        let mut cols = vec![Vec::with_capacity(self.height as usize); self.width as usize];
-
-        // jagged rows: missing cells read as 0, same as transpose
-        for row in &self.vec {
-            for (x, col) in cols.iter_mut().enumerate() {
-                col.push(row.get(x).copied().unwrap_or(0));
-            }
+        Grid {
+            cells,
+            width,
+            height,
         }
+    }
+}
 
-        cols
+impl<T> Grid<T> {
+    pub fn generate(width: usize, height: usize, mut f: impl FnMut(Point) -> T) -> Self {
+        let cells = (0..height)
+            .flat_map(|y| (0..width).map(move |x| Point::new(x as i32, y as i32)))
+            .map(&mut f)
+            .collect();
+        Grid {
+            cells,
+            width,
+            height,
+        }
     }
 
-    pub fn entries(&self) -> impl Iterator<Item = Point> + '_ {
-        (0..self.height).flat_map(|y| (0..self.width).map(move |x| Point { x, y }))
+    pub fn dimensions(&self) -> (i32, i32) {
+        (self.width as i32, self.height as i32)
     }
 
-    pub fn rows(&self) -> &[Vec<u8>] {
-        &self.vec
+    pub fn has(&self, p: Point) -> bool {
+        self.index_of(p).is_some()
     }
 
-    pub fn get(&self, x: usize, y: usize) -> Option<u8> {
-        self.vec.get(y).and_then(|row| row.get(x)).copied()
+    pub fn get(&self, p: Point) -> Option<&T> {
+        self.index_of(p).map(|i| &self.cells[i])
     }
 
-    pub fn get_point(&self, p: Point) -> Option<u8> {
+    pub fn get_all<const N: usize>(&self, ps: [Point; N]) -> Option<[&T; N]> {
+        let cells = ps.map(|p| self.get(p));
+        if cells.iter().any(Option::is_none) {
+            return None;
+        }
+        Some(cells.map(Option::unwrap))
+    }
+
+    pub fn get_mut(&mut self, p: Point) -> Option<&mut T> {
+        self.index_of(p).map(|i| &mut self.cells[i])
+    }
+
+    pub fn points(&self) -> impl Iterator<Item = Point> + use<T> {
+        let (w, h) = self.dimensions();
+        (0..h).flat_map(move |y| (0..w).map(move |x| Point::new(x, y)))
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (Point, &T)> {
+        self.points().zip(self.cells.iter())
+    }
+
+    pub fn positions<'a>(
+        &'a self,
+        mut pred: impl FnMut(&T) -> bool + 'a,
+    ) -> impl Iterator<Item = Point> + 'a {
+        self.iter().filter(move |(_, t)| pred(t)).map(|(p, _)| p)
+    }
+
+    pub fn find_all<'a>(&'a self, value: &'a T) -> impl Iterator<Item = Point> + 'a
+    where
+        T: PartialEq,
+    {
+        self.positions(move |t| t == value)
+    }
+
+    pub fn rows(&self) -> impl Iterator<Item = &[T]> {
+        self.cells.chunks_exact(self.width.max(1))
+    }
+
+    pub fn row(&self, y: i32) -> Option<&[T]> {
+        self.rows().nth(usize::try_from(y).ok()?)
+    }
+
+    pub fn columns(&self) -> Vec<Vec<T>>
+    where
+        T: Clone,
+    {
+        self.transpose().rows().map(<[T]>::to_vec).collect()
+    }
+
+    pub fn map<U>(&self, mut f: impl FnMut(Point, &T) -> U) -> Grid<U> {
+        Grid::generate(self.width, self.height, |p| f(p, &self[p]))
+    }
+
+    pub fn transpose(&self) -> Grid<T>
+    where
+        T: Clone,
+    {
+        Grid::generate(self.height, self.width, |p| {
+            self[Point::new(p.y, p.x)].clone()
+        })
+    }
+
+    pub fn rotate(&self, degrees: i32) -> Grid<T>
+    where
+        T: Clone,
+    {
+        assert!(
+            degrees % 90 == 0,
+            "grid can only rotate by multiples of 90, got {degrees}"
+        );
+        let (w, h) = self.dimensions();
+        match degrees.rem_euclid(360) {
+            0 => self.clone(),
+            90 => Grid::generate(self.height, self.width, |p| {
+                self[Point::new(p.y, h - 1 - p.x)].clone()
+            }),
+            180 => Grid::generate(self.width, self.height, |p| {
+                self[Point::new(w - 1 - p.x, h - 1 - p.y)].clone()
+            }),
+            270 => Grid::generate(self.height, self.width, |p| {
+                self[Point::new(w - 1 - p.y, p.x)].clone()
+            }),
+            _ => unreachable!(),
+        }
+    }
+
+    pub fn render(&self, mut f: impl FnMut(&T) -> char) -> String {
+        let mut s = String::with_capacity((self.width + 1) * self.height);
+        for row in self.rows() {
+            s.extend(row.iter().map(&mut f));
+            s.push('\n');
+        }
+        s
+    }
+
+    fn index_of(&self, p: Point) -> Option<usize> {
         let x = usize::try_from(p.x).ok()?;
         let y = usize::try_from(p.y).ok()?;
-
-        self.vec.get(y)?.get(x).copied()
-    }
-
-    pub fn transpose(&mut self) {
-        let old_height = self.vec.len();
-        let old_width = self.vec.iter().map(|r| r.len()).max().unwrap_or(0);
-        let mut new_vec = vec![vec![0u8; old_height]; old_width];
-
-        for (i, row) in self.vec.iter().enumerate() {
-            for (j, new_row) in new_vec.iter_mut().enumerate() {
-                new_row[i] = row.get(j).copied().unwrap_or(0);
-            }
+        if x >= self.width || y >= self.height {
+            return None;
         }
-
-        self.vec = new_vec;
-        self.width = old_height as i32;
-        self.height = old_width as i32;
+        Some(y * self.width + x)
     }
 }
 
-impl Index<Point> for Grid {
-    type Output = u8;
+impl<T> Index<Point> for Grid<T> {
+    type Output = T;
 
     #[inline]
-    fn index(&self, index: Point) -> &Self::Output {
-        &self.vec[index.y as usize][index.x as usize]
+    fn index(&self, p: Point) -> &T {
+        let Some(i) = self.index_of(p) else {
+            panic!(
+                "{p:?} out of bounds for {}x{} grid",
+                self.width, self.height
+            )
+        };
+        &self.cells[i]
     }
 }
 
-impl IndexMut<Point> for Grid {
-    fn index_mut(&mut self, index: Point) -> &mut u8 {
-        &mut self.vec[index.y as usize][index.x as usize]
+impl<T> IndexMut<Point> for Grid<T> {
+    #[inline]
+    fn index_mut(&mut self, p: Point) -> &mut T {
+        let Some(i) = self.index_of(p) else {
+            panic!(
+                "{p:?} out of bounds for {}x{} grid",
+                self.width, self.height
+            )
+        };
+        &mut self.cells[i]
     }
 }
 
-impl Index<usize> for Grid {
-    type Output = [u8];
-
-    fn index(&self, row: usize) -> &Self::Output {
-        &self.vec[row]
-    }
-}
-
-impl IndexMut<usize> for Grid {
-    fn index_mut(&mut self, row: usize) -> &mut Self::Output {
-        &mut self.vec[row]
-    }
-}
-
-impl Index<i32> for Grid {
-    type Output = [u8];
-
-    fn index(&self, row: i32) -> &Self::Output {
-        &self.vec[row as usize]
-    }
-}
-
-impl IndexMut<i32> for Grid {
-    fn index_mut(&mut self, row: i32) -> &mut Self::Output {
-        &mut self.vec[row as usize]
-    }
-}
-
-use std::fmt;
-
-impl fmt::Debug for Grid {
+impl fmt::Debug for Grid<u8> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,
             "Grid {{ width: {}, height: {} }}",
             self.width, self.height
         )?;
-        for row in &self.vec {
-            let line = row.iter().map(|&b| b as char).collect::<String>();
-            writeln!(f, "{}", line)?;
-        }
-        Ok(())
+        write!(f, "{}", self.render(|&b| b as char))
+    }
+}
+
+impl fmt::Debug for Grid<bool> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(
+            f,
+            "Grid {{ width: {}, height: {} }}",
+            self.width, self.height
+        )?;
+        write!(f, "{}", self.render(|&b| if b { 't' } else { 'f' }))
     }
 }
 
@@ -138,146 +232,151 @@ impl fmt::Debug for Grid {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_empty_grid() {
-        let grid = Grid::default();
-        assert_eq!(grid.width, 0);
-        assert_eq!(grid.height, 0);
-        assert_eq!(grid.rows().len(), 0);
-        assert_eq!(grid.columns().len(), 0);
-        assert_eq!(grid.get(0, 0), None);
+    fn grid(lines: &[&str]) -> Grid {
+        Grid::parse(lines)
+    }
+
+    fn rows(g: &Grid) -> Vec<String> {
+        g.rows()
+            .map(|r| String::from_utf8(r.to_vec()).unwrap())
+            .collect()
     }
 
     #[test]
-    fn test_square_grid() {
-        let grid = Grid::from_vec(&vec![
-            "123".to_string(),
-            "456".to_string(),
-            "789".to_string(),
-        ]);
-
-        assert_eq!(grid.width, 3);
-        assert_eq!(grid.height, 3);
-        assert_eq!(grid.get(0, 0), Some(b'1'));
-        assert_eq!(grid.get(2, 2), Some(b'9'));
-        assert_eq!(grid.get(3, 0), None);
-
-        let cols = grid.columns();
-        assert_eq!(cols.len(), 3);
-        assert_eq!(cols[0], vec![b'1', b'4', b'7']);
-
-        let rows = grid.rows();
-        assert_eq!(rows.len(), 3);
-        assert_eq!(rows[1], vec![b'4', b'5', b'6']);
+    fn empty_grid() {
+        let g: Grid = Grid::default();
+        assert_eq!(g.dimensions(), (0, 0));
+        assert_eq!(g.rows().count(), 0);
+        assert_eq!(g.columns().len(), 0);
+        assert_eq!(g.get(Point::ORIGIN), None);
+        assert_eq!(Grid::parse(Vec::<String>::new()), g);
     }
 
     #[test]
-    fn test_rectangular_grid_wide() {
-        let mut grid = Grid::from_vec(&vec!["12345".to_string(), "67890".to_string()]);
-
-        assert_eq!(grid.width, 5);
-        assert_eq!(grid.height, 2);
-
-        grid.transpose();
-        assert_eq!(grid.width, 2);
-        assert_eq!(grid.height, 5);
-
-        let expected = vec![
-            vec![b'1', b'6'],
-            vec![b'2', b'7'],
-            vec![b'3', b'8'],
-            vec![b'4', b'9'],
-            vec![b'5', b'0'],
-        ];
-        assert_eq!(grid.vec, expected);
+    fn get_all() {
+        let g = grid(&["123", "456"]);
+        assert_eq!(
+            g.get_all([Point::new(0, 0), Point::new(2, 1)]),
+            Some([&b'1', &b'6'])
+        );
+        assert_eq!(g.get_all([Point::new(0, 0), Point::new(3, 0)]), None);
+        assert_eq!(g.get_all([]), Some([]));
     }
 
     #[test]
-    fn test_rectangular_grid_tall() {
-        let mut grid = Grid::from_vec(&vec![
-            "12".to_string(),
-            "34".to_string(),
-            "56".to_string(),
-            "78".to_string(),
-        ]);
-
-        assert_eq!(grid.width, 2);
-        assert_eq!(grid.height, 4);
-
-        grid.transpose();
-        assert_eq!(grid.width, 4);
-        assert_eq!(grid.height, 2);
-
-        let expected = vec![vec![b'1', b'3', b'5', b'7'], vec![b'2', b'4', b'6', b'8']];
-        assert_eq!(grid.vec, expected);
+    fn get_and_bounds() {
+        let g = grid(&["123", "456"]);
+        assert_eq!(g.dimensions(), (3, 2));
+        assert_eq!(g.get(Point::new(0, 0)), Some(&b'1'));
+        assert_eq!(g.get(Point::new(2, 1)), Some(&b'6'));
+        assert_eq!(g.get(Point::new(3, 0)), None);
+        assert_eq!(g.get(Point::new(0, 2)), None);
+        assert_eq!(g.get(Point::new(-1, 0)), None);
+        assert!(!g.has(Point::new(0, -1)));
+        assert_eq!(g.row(1), Some(&b"456"[..]));
+        assert_eq!(g.row(2), None);
     }
 
     #[test]
-    fn test_jagged_grid() {
-        let mut grid = Grid::from_vec(&vec!["12".to_string(), "345".to_string(), "6".to_string()]);
-
-        assert_eq!(grid.width, 2);
-        assert_eq!(grid.height, 3);
-
-        grid.transpose();
-        // transpose fills missing entries with 0
-        let expected = vec![
-            vec![b'1', b'3', b'6'],
-            vec![b'2', b'4', 0],
-            vec![0, b'5', 0],
-        ];
-        assert_eq!(grid.vec, expected);
-        assert_eq!(grid.width, 3);
-        assert_eq!(grid.height, 3);
+    fn index_mut() {
+        let mut g = grid(&["12", "34"]);
+        g[Point::new(1, 1)] = b'9';
+        *g.get_mut(Point::ORIGIN).unwrap() = b'0';
+        assert_eq!(rows(&g), ["02", "39"]);
     }
 
     #[test]
-    fn test_single_row() {
-        let mut grid = Grid::from_vec(&vec!["abcdef".to_string()]);
-        assert_eq!(grid.width, 6);
-        assert_eq!(grid.height, 1);
-
-        grid.transpose();
-        assert_eq!(grid.width, 1);
-        assert_eq!(grid.height, 6);
-
-        let expected: Vec<Vec<u8>> = "abcdef".chars().map(|c| vec![c as u8]).collect();
-        assert_eq!(grid.vec, expected);
+    #[should_panic(expected = "out of bounds")]
+    fn index_out_of_bounds_panics() {
+        let _ = grid(&["12"])[Point::new(2, 0)];
     }
 
     #[test]
-    fn test_single_column() {
-        let mut grid = Grid::from_vec(&vec!["a".to_string(), "b".to_string(), "c".to_string()]);
-
-        assert_eq!(grid.width, 1);
-        assert_eq!(grid.height, 3);
-
-        grid.transpose();
-        assert_eq!(grid.width, 3);
-        assert_eq!(grid.height, 1);
-
-        let expected: Vec<Vec<u8>> = vec![vec![b'a', b'b', b'c']];
-        assert_eq!(grid.vec, expected);
+    fn parse_keeps_whitespace() {
+        let g = Grid::parse("\n a b\n c d\n".lines());
+        assert_eq!(rows(&g), [" a b", " c d"]);
     }
 
     #[test]
-    fn test_indexing() {
-        let mut grid = Grid::from_vec(&vec!["12".to_string(), "34".to_string()]);
-
-        use crate::point::Point;
-        assert_eq!(grid[Point { x: 0, y: 0 }], b'1');
-        assert_eq!(grid[Point { x: 1, y: 1 }], b'4');
-
-        grid[Point { x: 0, y: 0 }] = b'9';
-        assert_eq!(grid[Point { x: 0, y: 0 }], b'9');
+    fn parse_pads_uneven_rows() {
+        let g = grid(&["ab", "abcd", "a"]);
+        assert_eq!(rows(&g), ["ab  ", "abcd", "a   "]);
     }
 
     #[test]
-    fn test_parse_empty_lines() {
-        let s = "\n12\n\n34\n";
-        let grid = Grid::parse(s);
-        assert_eq!(grid.height, 2);
-        assert_eq!(grid.width, 2);
-        assert_eq!(grid.vec, vec![vec![b'1', b'2'], vec![b'3', b'4']]);
+    fn trim() {
+        let g = Grid::parse("\n    #.#\n    . .\n    ".lines()).trim();
+        assert_eq!(rows(&g), ["#.#", ". ."]);
+    }
+
+    #[test]
+    fn trim_uneven_indentation() {
+        let g = Grid::parse(["  ab", "    cd  "]).trim();
+        assert_eq!(rows(&g), ["ab", "cd"]);
+    }
+
+    #[test]
+    fn strip_whitespace() {
+        let g = Grid::parse("\n  # . #\n\n  . . .\n".lines()).strip_whitespace();
+        assert_eq!(rows(&g), ["#.#", "..."]);
+    }
+
+    #[test]
+    fn trim_then_map() {
+        let g = Grid::parse(["  #.", "  .#"]).trim().map(|_, &b| b == b'#');
+        assert_eq!(g.dimensions(), (2, 2));
+        assert_eq!(
+            g.find_all(&true).collect::<Vec<_>>(),
+            [Point::new(0, 0), Point::new(1, 1)]
+        );
+    }
+
+    #[test]
+    fn iter_positions_map() {
+        let g = grid(&["ab", "ba"]);
+        let it: Vec<_> = g.iter().map(|(p, &b)| (p, b)).collect();
+        assert_eq!(it[1], (Point::new(1, 0), b'b'));
+        assert_eq!(
+            g.positions(|&b| b == b'a').collect::<Vec<_>>(),
+            [Point::new(0, 0), Point::new(1, 1)]
+        );
+        let m = g.map(|p, &b| p.x + (b == b'a') as i32);
+        assert_eq!(m[Point::new(1, 1)], 2);
+        assert_eq!(m.dimensions(), (2, 2));
+    }
+
+    #[test]
+    fn columns() {
+        let g = grid(&["123", "456"]);
+        assert_eq!(
+            g.columns(),
+            [b"14".to_vec(), b"25".to_vec(), b"36".to_vec()]
+        );
+    }
+
+    #[test]
+    fn transpose() {
+        let g = grid(&["12345", "67890"]).transpose();
+        assert_eq!(g.dimensions(), (2, 5));
+        assert_eq!(rows(&g), ["16", "27", "38", "49", "50"]);
+        assert_eq!(g.transpose(), grid(&["12345", "67890"]));
+    }
+
+    #[test]
+    fn rotate() {
+        let g = grid(&["abc", "def"]);
+        assert_eq!(rows(&g.rotate(0)), ["abc", "def"]);
+        assert_eq!(rows(&g.rotate(90)), ["da", "eb", "fc"]);
+        assert_eq!(rows(&g.rotate(180)), ["fed", "cba"]);
+        assert_eq!(rows(&g.rotate(270)), ["cf", "be", "ad"]);
+        assert_eq!(g.rotate(-90), g.rotate(270));
+        assert_eq!(g.rotate(450), g.rotate(90));
+        assert_eq!(g.rotate(90).rotate(-90), g);
+    }
+
+    #[test]
+    #[should_panic(expected = "multiples of 90")]
+    fn rotate_bad_angle_panics() {
+        grid(&["ab"]).rotate(45);
     }
 }

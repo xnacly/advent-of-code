@@ -1,56 +1,31 @@
-use aoc::point::{self, Point};
+use aoc::{grid::Grid, point::Point};
+
+fn accessible(grid: &Grid, p: Point) -> bool {
+    let neighbors = Point::ADJACENT
+        .iter()
+        .filter(|&&dir| grid.get(p + dir) == Some(&b'@'))
+        .count();
+    neighbors < 4
+}
 
 fn part_1(lines: Vec<String>) -> usize {
-    let grid = aoc::grid::Grid::from_vec(&lines);
-    let mut count = 0;
-
-    for y in 0..grid.height {
-        for x in 0..grid.width {
-            let p = Point::new(x, y);
-            if grid.get(p.x as usize, p.y as usize) != Some(b'@') {
-                continue;
-            }
-
-            let neighbors = point::DIAGONAL
-                .iter()
-                .filter(|&&dir| grid.get((p + dir).x as usize, (p + dir).y as usize) == Some(b'@'))
-                .count();
-
-            if neighbors < 4 {
-                count += 1;
-            }
-        }
-    }
-
-    count
+    let grid = Grid::parse(lines);
+    grid.find_all(&b'@').filter(|&p| accessible(&grid, p)).count()
 }
 
 fn part_2(lines: Vec<String>) -> usize {
-    let mut grid = aoc::grid::Grid::from_vec(&lines);
+    let mut grid = Grid::parse(lines);
     let mut removed = 0;
 
     loop {
         let prev = removed;
-        for y in 0..grid.height {
-            for x in 0..grid.width {
-                let p = Point::new(x, y);
-
-                if grid.get(p.x as usize, p.y as usize) != Some(b'@') {
-                    continue;
-                }
-
-                let neighbors = point::DIAGONAL
-                    .iter()
-                    .filter(|&&dir| {
-                        grid.get((p + dir).x as usize, (p + dir).y as usize) == Some(b'@')
-                    })
-                    .count();
-
-                if neighbors < 4 {
-                    grid[p] = b'.';
-                    removed += 1;
-                }
+        let rolls: Vec<Point> = grid.find_all(&b'@').collect();
+        for p in rolls {
+            if !accessible(&grid, p) {
+                continue;
             }
+            grid[p] = b'.';
+            removed += 1;
         }
         if prev == removed {
             break;
