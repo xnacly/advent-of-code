@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use aoc::grid::Grid;
 
 /// count the number of times that four trees occur exactly at the four corners of a grid-aligned square
@@ -23,14 +25,30 @@ fn part1(lines: Vec<String>) -> Result<usize, Box<dyn std::error::Error>> {
 
 fn part2(lines: Vec<String>) -> Result<usize, Box<dyn std::error::Error>> {
     let g = Grid::parse(lines).trim().map(|_, &b| b == b'#');
-    let (width, _) = g.dimensions();
 
-    let mut count = 0;
-    for tl in g.find_all(&true) {
-        // TODO: compute square but rotate its edges?
+    let candidates: Vec<_> = g.find_all(&true).collect();
+    let mut dedup = HashSet::new();
+    for i in 0..candidates.len() {
+        for j in (i + 1)..candidates.len() {
+            let a = candidates[i];
+            let b = candidates[j];
+            let edge = b - a;
+
+            for r in [edge.turn_left(), edge.turn_right()] {
+                let (c, d) = (a + r, b + r);
+
+                if let (Some(true), Some(true)) = (g.get(c), g.get(d)) {
+                    // needs dedup since it counts double due to checking all enumerations and left
+                    // / right turn
+                    let mut corners = [a, b, c, d];
+                    corners.sort_unstable();
+                    dedup.insert(corners);
+                }
+            }
+        }
     }
 
-    Ok(count)
+    Ok(dedup.len())
 }
 
 #[cfg(test)]
@@ -204,8 +222,8 @@ mod day3 {
         });
     }
 
-    //     #[test]
-    //     fn test_part2_real() {
-    //         dbg!(part2(aoc::lines_file("./input/day3.txt")).unwrap());
-    //     }
+    #[test]
+    fn test_part2_real() {
+        dbg!(part2(aoc::lines_file("./input/day3.txt")).unwrap());
+    }
 }
