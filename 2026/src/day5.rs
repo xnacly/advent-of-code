@@ -1,31 +1,87 @@
+use std::collections::HashSet;
+
 fn part1(input: &str) -> Result<usize, Box<dyn std::error::Error>> {
     #[derive(Debug, PartialEq, Eq, Hash)]
     enum Instr {
-        Atom { a: u8 },
-        Mul { a: u8 },
-        Div { a: u8 },
-        Replace { a: u8, b: u8 },
+        Atom { a: char },
+        Mul { a: char },
+        Div { a: char },
+        Replace { a: char, b: char },
         Oct,
         Bksp,
     }
 
-    let mut stack = vec![];
-    for lexeme in input.split_whitespace() {
-        let inner = &lexeme[1..lexeme.len() - 1];
-        stack.push(match *inner.as_bytes() {
-            [a] => Instr::Atom { a },
-            [b'*', a] => Instr::Mul { a },
-            [b'/', a] => Instr::Div { a },
-            [a, b'-', b'>', b] => Instr::Replace { a, b },
-            _ if inner == "oct" => Instr::Oct,
-            _ if inner == "bksp" => Instr::Bksp,
-            _ => unreachable!(),
-        })
+    pub trait AsNum {
+        fn as_num(self: Self) -> usize;
     }
 
-    dbg!(stack);
+    impl AsNum for String {
+        fn as_num(self: Self) -> usize {
+            self.parse().unwrap()
+        }
+    }
 
-    Ok(0)
+    impl AsNum for char {
+        fn as_num(self: Self) -> usize {
+            self.to_digit(10).unwrap() as usize
+        }
+    }
+
+    impl Instr {
+        fn eval(ops: &[Self]) -> usize {
+            let mut acum = String::from("0");
+            for op in ops {
+                match op {
+                    Instr::Atom { a } => acum.push(*a),
+                    Instr::Mul { a } => acum = (acum.as_num() * a.as_num()).to_string(),
+                    Instr::Div { a } => acum = (acum.as_num() / a.as_num()).to_string(),
+                    Instr::Replace { a, b } => {
+                        if acum.is_empty() {
+                            acum = String::from("0");
+                        } else {
+                            acum = acum
+                                .chars()
+                                .map(|ref c| *(if c == a { b } else { a }))
+                                .collect();
+                        }
+                    }
+                    Instr::Oct => acum = format!("{:o}", acum.as_num()),
+                    Instr::Bksp => {
+                        let _ = acum.pop();
+                        if acum.is_empty() {
+                            acum = String::from("0");
+                        }
+                    }
+                };
+            }
+            acum.as_num()
+        }
+    }
+
+    let input: Vec<Instr> = input
+        .split_whitespace()
+        .map(|l| {
+            let inner = l.strip_prefix('[').unwrap().strip_suffix(']').unwrap();
+            match inner.chars().collect::<Vec<_>>()[..] {
+                [a] => Instr::Atom { a },
+                ['*', a] => Instr::Mul { a },
+                ['/', a] => Instr::Div { a },
+                [a, '-', '>', b] => Instr::Replace { a, b },
+                _ if inner == "oct" => Instr::Oct,
+                _ if inner == "bksp" => Instr::Bksp,
+                _ => unreachable!(),
+            }
+        })
+        .collect();
+
+    // TODO: generate all possible permutations
+    let permutations: Vec<Vec<Instr>> = vec![];
+    Ok(permutations
+        .into_iter()
+        .map(|combination| Instr::eval(&combination))
+        .collect::<HashSet<usize>>()
+        .iter()
+        .sum())
 }
 
 fn part2(lines: Vec<String>) -> Result<usize, Box<dyn std::error::Error>> {
