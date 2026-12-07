@@ -30,7 +30,7 @@ mod day$DAYHERE$ {
 //     fn test_part2() {
 //      let expected = 0;
 //      let input = "";
-//      assert_eq!(part1(aoc::lines_str(input)).unwrap(), expected);
+//      assert_eq!(part2(aoc::lines_str(input)).unwrap(), expected);
 //     }
 
 //     #[test]

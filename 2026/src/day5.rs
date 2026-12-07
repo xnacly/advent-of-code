@@ -1,7 +1,8 @@
+use aoc::iter::CartesianIter;
 use std::collections::HashSet;
 
 fn part1(input: &str) -> Result<usize, Box<dyn std::error::Error>> {
-    #[derive(Debug, PartialEq, Eq, Hash)]
+    #[derive(Debug, PartialEq, Eq, Hash, Clone)]
     enum Instr {
         Atom { a: char },
         Mul { a: char },
@@ -12,7 +13,7 @@ fn part1(input: &str) -> Result<usize, Box<dyn std::error::Error>> {
     }
 
     pub trait AsNum {
-        fn as_num(self: Self) -> usize;
+        fn as_num(self) -> usize;
     }
 
     impl AsNum for String {
@@ -39,10 +40,7 @@ fn part1(input: &str) -> Result<usize, Box<dyn std::error::Error>> {
                         if acum.is_empty() {
                             acum = String::from("0");
                         } else {
-                            acum = acum
-                                .chars()
-                                .map(|ref c| *(if c == a { b } else { a }))
-                                .collect();
+                            acum = acum.chars().map(|c| if c == *a { *b } else { c }).collect();
                         }
                     }
                     Instr::Oct => acum = format!("{:o}", acum.as_num()),
@@ -74,11 +72,11 @@ fn part1(input: &str) -> Result<usize, Box<dyn std::error::Error>> {
         })
         .collect();
 
-    // TODO: generate all possible permutations
-    let permutations: Vec<Vec<Instr>> = vec![];
-    Ok(permutations
-        .into_iter()
-        .map(|combination| Instr::eval(&combination))
+    Ok(CartesianIter::<_, 0>::new(&input)
+        .map(|presses| Instr::eval(&presses))
+        .chain(CartesianIter::<_, 1>::new(&input).map(|presses| Instr::eval(&presses)))
+        .chain(CartesianIter::<_, 2>::new(&input).map(|presses| Instr::eval(&presses)))
+        .chain(CartesianIter::<_, 3>::new(&input).map(|presses| Instr::eval(&presses)))
         .collect::<HashSet<usize>>()
         .iter()
         .sum())
@@ -94,7 +92,7 @@ mod day5 {
 
     #[test]
     fn test_part1() {
-        let expected = 0;
+        let expected = 4268;
         let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
         assert_eq!(part1(input).unwrap(), expected);
     }
@@ -104,12 +102,12 @@ mod day5 {
         dbg!(part1(&aoc::string("./input/day5.txt")).unwrap());
     }
 
-    //     #[test]
-    //     fn test_part2() {
-    //      let expected = 0;
-    //      let input = "";
-    //      assert_eq!(part2(aoc::lines_str(input)).unwrap(), expected);
-    //     }
+    #[test]
+    fn test_part2() {
+        let expected = 35332647;
+        let input = "[9] [*9] [/2] [1->9] [oct] [bksp]";
+        assert_eq!(part2(aoc::lines_str(input)).unwrap(), expected);
+    }
 
     //     #[test]
     //     fn test_part2_real() {

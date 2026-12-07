@@ -2,6 +2,8 @@ use std::fs;
 
 /// 2d grid interaction abstraction, which are common in aoc problems.
 pub mod grid;
+/// iterator helpers, similar to iter_tools
+pub mod iter;
 /// (x,y) abstraction to interact with crate::grid
 pub mod point;
 
